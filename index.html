@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>室内空间图</title>
+<style>
+:root{color-scheme:light;--background:#faf9f6;--foreground:#253634;--muted:#e8e9e4;--muted-foreground:#586663;--border:#c9cfca;--card:#fffefa;--primary:#294d43;--primary-foreground:#fff;--font-size-base:15px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:15px/1.55 "Microsoft YaHei UI","PingFang SC",sans-serif}
+main{max-width:1540px;margin:auto;padding:clamp(15px,3vw,45px)}button,input{font:inherit}button{cursor:pointer}
+</style></head><body>
+<main id="room-viewer">
+<style>
+#room-viewer{color:var(--foreground);font-family:"Microsoft YaHei UI","PingFang SC",sans-serif}
+#room-viewer *{box-sizing:border-box}
+#room-viewer header,#room-viewer .headrow,#room-viewer .tools,#room-viewer .legend{display:flex;align-items:center;gap:.75em;flex-wrap:wrap}
+#room-viewer header{justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:1em;margin-bottom:1.1em}
+#room-viewer h1,#room-viewer h2,#room-viewer p,#room-viewer figure{margin:0}
+#room-viewer h1{font-size:clamp(21px,2vw,30px);font-weight:600;letter-spacing:.025em}
+#room-viewer h2{font-size:1.05em;font-weight:600}
+#room-viewer .sub,#room-viewer figcaption{color:var(--muted-foreground)}
+#room-viewer .sub{margin-top:.25em}#room-viewer .grid{display:grid;grid-template-columns:1fr 1.09fr;gap:1.6em}
+#room-viewer .headrow{justify-content:space-between;min-height:38px}
+#room-viewer .tools{gap:.5em}#room-viewer .tools button{border:1px solid var(--border);color:var(--foreground);background:var(--card);border-radius:6px;padding:.26em .72em}
+#room-viewer .tools button:hover{background:var(--muted)}
+#room-viewer .tools button:disabled{opacity:.45;cursor:default}
+#room-viewer .zoom-tools{display:inline-flex;align-items:center;gap:.35em;white-space:nowrap}
+#room-viewer .zoom-tools output{min-width:4ch;text-align:center;font-variant-numeric:tabular-nums}
+#room-viewer .model:fullscreen{display:flex;flex-direction:column;padding:1em;background:var(--background);color:var(--foreground)}
+#room-viewer .model:fullscreen .orbit{flex:1;min-height:0;max-width:none;aspect-ratio:auto;margin:0}
+@media(pointer:coarse){#room-viewer .tools button{min-height:44px;min-width:44px}}
+#room-viewer .toggle{display:inline-flex;align-items:center;gap:.45em;cursor:pointer}
+#room-viewer .toggle input{width:1.1em;height:1.1em;accent-color:var(--primary)}
+#room-viewer .drawing{width:100%;display:block;aspect-ratio:1.31;position:relative}
+#room-viewer .drawing svg,#room-viewer .drawing canvas{width:100%;height:100%;display:block}
+#room-plan{user-select:none;-webkit-user-select:none}
+#room-plan *{pointer-events:none}
+#room-plan [data-item]{pointer-events:visiblePainted;cursor:pointer}
+#room-plan [data-movable]{cursor:grab;touch-action:none}
+#room-plan.is-dragging,#room-plan.is-dragging [data-item]{cursor:grabbing}
+#room-placement-status{color:#914826;font-weight:600}
+#room-viewer .rotation{margin:.45em 0;gap:.4em .6em}
+#room-viewer .rotation[hidden]{display:none}
+#room-viewer .rotation input[type=range]{width:clamp(6em,13vw,10em);accent-color:var(--primary)}
+#room-viewer .rotation input[type=number]{width:5.3em;color:inherit;background:var(--card);border:1px solid var(--border);border-radius:5px;padding:.25em}
+#room-viewer .orbit{touch-action:none;cursor:grab;user-select:none}#room-viewer .orbit:active{cursor:grabbing}
+#room-viewer figcaption{font-size:.87em;line-height:1.65}
+#room-viewer .legend{gap:.48em 1.15em;margin:1.05em 0 .85em}
+#room-viewer .legend button{font:inherit;background:none;color:var(--foreground);border:1px solid transparent;border-radius:5px;display:inline-flex;gap:.36em;padding:.2em .35em;align-items:center;white-space:nowrap}
+#room-viewer .legend button:hover,#room-viewer .legend button[aria-pressed=true]{border-color:var(--border);background:var(--muted)}
+#room-viewer .legend b{font:inherit;font-size:.82em;background:var(--primary);color:var(--primary-foreground);width:1.42em;height:1.42em;line-height:1.42em;border-radius:50%;text-align:center}
+#room-viewer .spec{margin:.35em 0 1em;padding-left:.9em;border-left:3px solid var(--border);line-height:1.7}
+#room-viewer .spec strong{font-weight:600;margin-right:.6em}
+#room-viewer .item-note{margin:-.35em 0 .85em;color:var(--muted-foreground)}
+#room-viewer .plan-label{font-family:inherit;fill:var(--foreground);stroke:var(--background);stroke-width:3px;paint-order:stroke;stroke-linejoin:round;text-anchor:middle;dominant-baseline:central}
+#room-viewer .index-label{font-family:Arial,sans-serif;fill:var(--primary-foreground);text-anchor:middle;dominant-baseline:central}
+@media(max-width:850px){#room-viewer .grid{grid-template-columns:1fr;gap:1.4em}#room-viewer .drawing{max-width:680px;margin:auto}}
+@media print{#room-viewer .tools,#room-viewer .toggle{display:none}#room-viewer .grid{grid-template-columns:1fr 1fr}#room-viewer figure{break-inside:avoid}}
+</style>
+<header><div><h1>室内空间图</h1><p class="sub" id="room-layout-name">现状布局</p></div><div>建筑面积 <b>55.65</b> ㎡　套内面积 <b>44.58</b> ㎡</div></header>
+<div class="grid">
+<figure><div class="headrow"><h2>平面布局</h2><div class="tools"><label class="toggle"><input id="room-furnished" type="checkbox" checked>显示家具和设备</label><button type="button" class="btn" id="room-reset-layout" disabled>恢复原布局</button></div></div>
+<div class="drawing" id="room-planbox"><svg id="room-plan" role="img" aria-label="房间、门窗和家具的俯视图，编号与下方图例对应" aria-describedby="room-placement-help"></svg></div>
+<div id="room-rotation" class="tools rotation" role="group" aria-label="家具朝向" hidden>
+<strong id="room-rotation-name"></strong><button type="button" class="btn" id="room-turn-left">左转 90°</button><button type="button" class="btn" id="room-turn-right">右转 90°</button>
+<input type="range" id="room-angle-slider" min="0" max="360" step="any" value="0" aria-label="连续调整家具朝向"><label><input type="number" id="room-angle" step="any" value="0" aria-label="家具角度"> °</label><button type="button" class="btn" id="room-cancel-turn" hidden>取消旋转</button></div>
+<figcaption id="room-placement-help">点选家具可旋转，拖动家具或编号可移动。用 Tab 聚焦下方家具名称后，方向键可微调位置。图上方为入户一侧。<span id="room-placement-status" role="status"></span></figcaption></figure>
+<figure class="model"><div class="headrow"><h2>三维剖视</h2><div class="tools">
+<span class="zoom-tools" role="group" aria-label="三维图缩放"><button type="button" id="room-zoom-out" disabled>缩小</button><output id="room-zoom-level" aria-label="缩放比例">100%</output><button type="button" id="room-zoom-in">放大</button></span>
+<button type="button" id="room-left" aria-label="向左旋转三维图">左转</button><button type="button" id="room-right" aria-label="向右旋转三维图">右转</button><button type="button" id="room-bath-view">看卫浴</button><button type="button" id="room-reset">复位</button><button type="button" id="room-fullscreen" hidden>全屏</button></div></div>
+<div class="drawing orbit"><canvas id="room-three" role="img" aria-label="可旋转、缩放和平移的室内三维剖视图" aria-describedby="room-gesture-help"></canvas></div>
+<figcaption id="room-gesture-help">滚轮或双指张合可缩放，左右拖动可旋转。放大后，用双指拖动或按住 Shift 拖动可平移。</figcaption></figure>
+</div>
+<div class="legend" id="room-legend" aria-label="实拍可见的家具和设备"></div>
+<p class="item-note" id="room-detail" aria-live="polite" hidden></p>
+<div class="spec">
+<p><strong>家具尺寸</strong>沙发约 200 × 90 cm，茶几约 120 × 60 cm，床垫宽 150 cm。阳台左转角桌 180 × 120 × 74 cm，主桌面深 55 cm。</p>
+<p><strong>地砖规格</strong>客厅、阳台和厨房共用同款 60 × 60 cm 方砖。卫生间为 30 × 30 cm，卧室约 19.7 × 122 cm。砖缝起铺位置和错缝为示意。</p>
+<p><strong>影音设备</strong>小米电视 S Pro 65 Mini LED 2025（65 英寸）、JBL Bar 1300MK2 回音壁、追风者 NV5 机箱。</p>
+</div>
+<script>
+(()=>{
+  const root=document.getElementById('room-viewer');
+  const get=id=>root.querySelector('#'+id);
+  const svg=get('room-plan'), canvas=get('room-three'), furnitureSwitch=get('room-furnished');
+  const paper='#faf9f6', ink='#34433e', wall='#e2dfd3', tile='#e2e1dc', wood='#ded7ca', wet='#d4dfdb';
+  const outer=[[0,.34],[.27,.34],[.27,0],[2.08,0],[2.08,.59],[4.94,.59],[4.94,0],[8.24,0],[8.24,5.75],[4.80,5.75],[4.8,6.84],[1.47,6.84],[1.47,2.18],[0,2.18]];
+  const rect=(x,y,w,h)=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
+  const rooms=[
+    {n:'厨房',c:tile,p:[[0,.34],[.27,.34],[.27,0],[2.08,0],[2.08,.59],[2.81,.59],[2.81,1.66],[1.47,1.66],[1.47,2.18],[0,2.18]],label:[1.23,1.25]},
+    {n:'卫生间',c:wet,p:rect(1.47,1.66,2.23,1.79),label:[2.63,2.52]},
+    {n:'卧室',c:wood,p:[[1.47,3.45],[3.7,3.45],[3.7,2.73],[4.8,2.73],[4.8,6.84],[1.47,6.84]],label:[3.96,4.36]},
+    {n:'阳台',c:tile,p:rect(4.8,4.24,3.44,1.51),label:[5.66,5.17]},
+    {n:'客厅',label:[6.00,1.37]}
+  ];
+  const walls=[], windows=[], doorArcs=[];
+  function seg(x,y,X,Y,edge=false){walls.push({x,y,X,Y,edge})}
+  function win(x,y,X,Y,kind='窗'){windows.push({x,y,X,Y,kind})}
+  seg(0,.34,.27,.34,true);seg(.27,.34,.27,0,true);seg(.27,0,2.08,0,true);
+  seg(2.08,0,2.08,.59,true);seg(2.08,.59,4.94,.59,true);seg(4.94,.59,4.94,0,true);
+  seg(4.94,0,5.08,0,true);seg(5.92,0,8.24,0,true);seg(8.24,0,8.24,5.75,true);
+  seg(8.24,5.75,7.9,5.75,true);win(5.14,5.75,7.9,5.75);seg(5.14,5.75,4.8,5.75,true);
+  seg(4.8,5.75,4.8,6.84,true);seg(4.8,6.84,3.94,6.84,true);win(2.36,6.84,3.94,6.84);seg(2.36,6.84,1.47,6.84,true);
+  seg(1.47,6.84,1.47,2.91,true);win(1.47,2.25,1.47,2.91);seg(1.47,2.25,1.47,2.18,true);
+  seg(1.47,2.18,1.36,2.18,true);win(.57,2.18,1.36,2.18);seg(.57,2.18,0,2.18,true);seg(0,2.18,0,.34,true);
+  seg(2.81,.59,2.81,.70);seg(2.81,1.54,2.81,1.66);seg(1.47,1.66,3.7,1.66);seg(1.47,1.66,1.47,2.18);
+  seg(3.70,1.66,3.70,1.81);seg(3.70,2.59,3.70,3.45);seg(1.47,3.45,3.7,3.45);
+  seg(3.70,2.73,3.81,2.73);seg(4.65,2.73,4.8,2.73);seg(4.8,1.72,4.8,5.75);
+  seg(4.8,4.24,5.55,4.24);win(5.55,4.24,7.62,4.24,'阳台开口');seg(7.62,4.24,8.24,4.24);
+  // The bathroom has a glazed door. Keep the opening without assuming a full-width swing.
+  doorArcs.push([5.08,0,.84,0,90],[2.81,.70,.84,90,180],[4.65,2.73,.84,180,90]);
+  const fridge={x:7.56,y:1.20,depth:.60,width:.55,height:1.62};
+  const bed={x:1.55,y:4.82,length:2.08,mattressWidth:1.50};
+  const bedFrameWidth=bed.mattressWidth+.05;
+  const sofa={x:7.28,y:2.10,depth:.90,length:2.00};
+  const desk={x:6.28,back:5.66,length:1.80,returnDepth:1.20,mainDepth:.55,wingWidth:.55,height:.74};
+  const items=[
+    {n:'沙发',x:sofa.x+sofa.depth/2,y:sofa.y+sofa.length/2,detail:'长沙发约 200 × 90 cm，面向电视，同墙靠入户的一端放冰箱。'},{n:'电视、回音壁与机箱',x:5.12,y:3.03,detail:'小米 S Pro 65 Mini LED 2025，65 英寸。电视下方为 JBL Bar 1300MK2，图中绘出长 103 cm 的主条。白色追风者 NV5 位于靠入户的一侧，机箱宽 23.9、深 47.7、高 52.8 cm。'},{n:'茶几',x:6.58,y:3.04,detail:'约 120 × 60 cm，长边与沙发平行。'},
+    {n:'冰箱',x:fridge.x+fridge.depth/2,y:fridge.y+fridge.width/2,detail:'背靠沙发墙，冰箱门朝电视。靠入户墙的空位略少于两块 60 cm 地砖，图中取约 115 cm。'},{n:'阳台左转角桌',x:7.43,y:5.37,detail:'面向窗时左侧桌翼朝屋内伸出。长边 180 cm、总进深 120 cm、主桌面深 55 cm、桌高 74 cm。'},{n:'床和床头柜',x:2.56,y:bed.y+bedFrameWidth/2,detail:'床垫宽 150 cm，床头靠窗旁的侧墙。靠窗一侧有床头柜，床尾面向矮柜。床长与床框外沿按画面估计。'},
+    {n:'洗衣机',x:3.33,y:3.05},{n:'L 形厨柜',x:.78,y:.36},{n:'衣柜',x:2.43,y:3.77},{n:'床尾矮柜',x:4.55,y:5.57},
+    {n:'洗手盆',x:2.96,y:1.97},{n:'马桶',x:2.53,y:3.06},{n:'窗下淋浴区',x:1.76,y:2.48}
+  ];
+  const furniture=[];let group=0,selected=null;
+  function box(x,y,w,d,z,h,color){furniture.push({p:rect(x,y,w,d),z,h,color,group})}
+  function oval(x,y,rx,ry,z,h,color){const p=[];for(let i=0;i<24;i++){const a=i*Math.PI/12;p.push([x+rx*Math.cos(a),y+ry*Math.sin(a)])}furniture.push({p,z,h,color,group})}
+  function padded(x,y,w,d,z,h,corner,color){const k=corner;furniture.push({p:[[x+k,y],[x+w-k,y],[x+w,y+k],[x+w,y+d-k],[x+w-k,y+d],[x+k,y+d],[x,y+d-k],[x,y+k]],z,h,color,group})}
+  function table(x,y,w,d,h,color){for(const dx of [.04,w-.10])for(const dy of [.04,d-.10])box(x+dx,y+dy,.06,.06,0,h-.04,'#56574f');box(x,y,w,d,h-.04,.04,color)}
+  box(sofa.x,sofa.y,sofa.depth,sofa.length,.07,.24,'#737772');
+  padded(sofa.x+.71,sofa.y,.19,sofa.length,.30,.48,.045,'#898c86');
+  for(const offset of [.13,1.00]){
+    padded(sofa.x+.035,sofa.y+offset,.65,.86,.30,.16,.055,'#a4a39d');
+    padded(sofa.x+.57,sofa.y+offset,.18,.85,.46,.35,.05,'#95968f');
+  }
+  for(const offset of [0,sofa.length-.13])padded(sofa.x,sofa.y+offset,sofa.depth,.13,.28,.33,.045,'#858880');
+  group=1;
+  box(4.90,2.54,.36,1.10,.03,.065,'#454c4a');box(5.00,3.03,.06,.12,.09,.58,'#525b56');
+  box(5.00,2.35,.06,1.448,.65,.83,'#323e3e');box(5.061,2.355,.012,1.438,.66,.809,'#657a7b');
+  // Main soundbar body; the position of the two detachable speakers has not been surveyed.
+  box(4.98,2.53,.26,1.09,.46,.025,'#515852');padded(5.08,2.555,.136,1.030,.485,.058,.018,'#373d3d');
+  box(4.91,1.83,.239,.477,0,.528,'#e1e1da');box(5.149,1.85,.006,.43,.08,.42,'#b3c2c0');
+  group=2;table(6.28,2.44,.60,1.20,.40,'#b8a389');
+  group=3;
+  box(fridge.x+.035,fridge.y,fridge.depth-.035,fridge.width,0,fridge.height,'#bbc4bf');
+  for(const [z,h] of [[.04,.49],[.55,fridge.height-.57]])box(fridge.x,fridge.y+.005,.035,fridge.width-.01,z,h,'#8ca6ac');
+  group=4;
+  // The person seated at the desk faces the window (increasing y), so their left is plan-right.
+  const deskWingX=desk.x+desk.length-desk.wingWidth, deskFront=desk.back-desk.mainDepth;
+  const deskTip=desk.back-desk.returnDepth,deskTop=desk.height-.034;
+  box(desk.x,deskFront,desk.length,desk.mainDepth,deskTop,.034,'#484b49');
+  box(deskWingX,deskTip,desk.wingWidth,deskFront-deskTip,deskTop,.034,'#484b49');
+  const elbow=.105;
+  const deskCorner=Array.from({length:9},(_,i)=>{const a=i*Math.PI/16;return [deskWingX-elbow+elbow*Math.cos(a),deskFront-elbow+elbow*Math.sin(a)]});
+  for(let i=1;i<deskCorner.length;i++)furniture.push({p:[[deskWingX,deskFront],deskCorner[i],deskCorner[i-1]],z:deskTop,h:.034,color:'#484b49',group});
+  for(const [x,y] of [[desk.x+.18,desk.back-.29],[deskWingX+.36,desk.back-.29],[deskWingX+.32,deskTip+.10]]){
+    box(x-.044,y-.044,.088,.088,.034,deskTop-.034,'#545954');box(x-.16,y-.065,.32,.13,.004,.03,'#535753');
+  }
+  group=5;
+  box(bed.x,bed.y,bed.length,bedFrameWidth,.09,.23,'#e5e3d9');
+  padded(bed.x+.055,bed.y+.025,bed.length-.08,bed.mattressWidth,.32,.15,.04,'#a5a59c');
+  padded(bed.x+.53,bed.y+.03,bed.length-.56,bedFrameWidth-.06,.47,.065,.05,'#747f7a');
+  for(const y of [bed.y+.11,bed.y+bedFrameWidth-.76])padded(bed.x+.12,y,.34,.62,.47,.10,.06,'#a8aaa0');
+  box(bed.x,bed.y,.065,bedFrameWidth,.09,.68,'#d6d5c9');
+  box(bed.x+.04,bed.y+bedFrameWidth+.025,.39,.36,.035,.40,'#d9d8ca');
+  group=8;box(1.57,3.52,1.62,.57,.02,2.01,'#bca78a');
+  for(const x of [1.59,2.125,2.66])box(x,4.092,.51,.018,.06,1.94,'#e4e3d9');
+  group=9;table(4.37,4.76,.36,1.66,.39,'#dfdcd4');
+  box(4.39,4.78,.32,1.62,.11,.24,'#67675e');
+  group=6;box(3.04,2.77,.56,.60,.015,.83,'#b2bfba');box(3.055,2.79,.53,.53,.845,.02,'#424c4b');
+  group=10;
+  box(2.54,1.74,.84,.46,.33,.43,'#4e5350');box(2.52,1.73,.88,.49,.76,.045,'#555850');
+  padded(2.60,1.79,.64,.32,.806,.009,.035,'#e3e5dd');box(2.88,1.78,.04,.06,.812,.145,'#737c77');
+  group=11;
+  box(2.36,3.25,.36,.13,.10,.56,'#e6e8e1');oval(2.54,3.025,.19,.26,.08,.32,'#ebebe5');
+  oval(2.54,2.985,.11,.175,.40,.012,'#c3d0c9');
+  group=12;
+  box(2.16,1.72,.035,1.67,.002,.043,'#77847e');oval(1.76,2.48,.048,.048,.004,.009,'#747d76');
+  group=7;box(.07,.42,.54,1.58,.01,.83,'#8a948d');box(.07,.42,.56,1.58,.84,.055,'#e9e6da');
+  box(.30,.08,1.69,.49,.01,.83,'#8a948d');box(.30,.07,1.70,.52,.84,.055,'#ece8dc');
+  box(.17,.91,.36,.52,.895,.012,'#a4b6b6');box(.21,.95,.29,.44,.907,.008,'#849d9e');
+  box(1.06,.16,.69,.33,.895,.014,'#515957');for(const x of [1.23,1.56])oval(x,.33,.106,.105,.909,.009,'#78847d');
+  const fixedItems=new Set([7,10,11,12]); // Fitted kitchen and plumbed-in bathroom fixtures.
+  // Each pose is [translation X in metres, translation Y in metres, clockwise degrees].
+  const defaultPositions=()=>items.map(()=>[0,0,0]);
+  let positions=defaultPositions(), drag=null, pendingTurn=null;
+  const hasOffset=([dx,dy,angle])=>dx!==0||dy!==0||angle!==0;
+  const positionOf=i=>drag?.index===i?drag.offset:pendingTurn?.index===i?pendingTurn.offset:positions[i];
+  function transformed(points,index,[dx,dy,angle]){
+    if(!angle)return dx||dy?points.map(([x,y])=>[x+dx,y+dy]):points;
+    const center=items[index],a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    return points.map(([x,y])=>[
+      center.x+dx+(x-center.x)*c-(y-center.y)*s,
+      center.y+dy+(x-center.x)*s+(y-center.y)*c
+    ]);
+  }
+  function placedPolygon(part){
+    return transformed(part.p,part.group,positionOf(part.group));
+  }
+  // Keep the separate pieces of the L desk, bedside cabinet and TV assembly.
+  function bounds(points){
+    const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+    return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+  }
+  const footprints=items.map((item,index)=>furniture.filter(p=>p.group===index).map(p=>p.p));
+  function collider(p){return {p,box:bounds(p)}}
+  function barrier(x,y,X,Y,halfWidth){
+    return collider(rect(Math.min(x,X)-halfWidth,Math.min(y,Y)-halfWidth,Math.abs(X-x)+2*halfWidth,Math.abs(Y-y)+2*halfWidth));
+  }
+  const barriers=[
+    ...walls.map(w=>barrier(w.x,w.y,w.X,w.Y,w.edge?.0525:.0425)),
+    ...outer.map(([x,y],i)=>barrier(x,y,...outer[(i+1)%outer.length],.001))
+  ];
+  const overlaps=(a,b)=>a[0]<b[2]-.0001&&a[2]>b[0]+.0001&&a[1]<b[3]-.0001&&a[3]>b[1]+.0001;
+  // A separating axis on either convex piece also separates the two footprints.
+  function separatedAlongEdge(a,b){
+    for(let i=0;i<a.length;i++){
+      const [x,y]=a[i],[X,Y]=a[(i+1)%a.length],nx=Y-y,ny=x-X;
+      const length=Math.hypot(nx,ny);
+      if(length<1e-9)continue;
+      const projection=([px,py])=>px*nx+py*ny;
+      const pa=a.map(projection),pb=b.map(projection),epsilon=.0001*length;
+      if(Math.max(...pa)<=Math.min(...pb)+epsilon||Math.max(...pb)<=Math.min(...pa)+epsilon)return true;
+    }
+    return false;
+  }
+  function intersects(a,b){
+    return overlaps(a.box,b.box)&&!separatedAlongEdge(a.p,b.p)&&!separatedAlongEdge(b.p,a.p);
+  }
+  function placementProblem(index,offset,layout=positions){
+    const moved=footprints[index].map(p=>collider(transformed(p,index,offset)));
+    if(moved.some(r=>!inside(...r.p[0],outer)||barriers.some(b=>intersects(r,b))))return '超出房屋或碰到墙体';
+    for(let i=0;i<footprints.length;i++){
+      if(i===index)continue;
+      for(const p of footprints[i]){
+        const other=collider(transformed(p,i,layout[i]));
+        if(moved.some(r=>intersects(r,other)))return '与'+items[i].n+'重叠';
+      }
+    }
+    return '';
+  }
+  // Derive both views' grout lines from the same tile modules. Clip every joint to its room.
+  const joints=[];
+  function clippedJoint(p,horizontal,at,start,end,color){
+    const crossings=[];
+    for(let i=0;i<p.length;i++){
+      const a=p[i], b=p[(i+1)%p.length];
+      const axis=horizontal?1:0, along=1-axis;
+      if((a[axis]>at)!==(b[axis]>at))crossings.push(a[along]+(at-a[axis])*(b[along]-a[along])/(b[axis]-a[axis]));
+    }
+    crossings.sort((a,b)=>a-b);
+    for(let i=0;i+1<crossings.length;i+=2){
+      const lo=Math.max(start,crossings[i]),hi=Math.min(end,crossings[i+1]);
+      if(hi-lo>.006)joints.push({horizontal,at,lo,hi,color});
+    }
+  }
+  function tileRoom(p,width,length,stagger,color){
+    const x0=Math.min(...p.map(v=>v[0])),x1=Math.max(...p.map(v=>v[0]));
+    const y0=Math.min(...p.map(v=>v[1])),y1=Math.max(...p.map(v=>v[1]));
+    for(let col=0;x0+col*width<x1-.001;col++){
+      const x=x0+col*width;
+      if(col)clippedJoint(p,false,x,y0,y1,color);
+      const offset=stagger?((col%3)/3)*length:0;
+      for(let y=y0+(offset||length);y<y1-.001;y+=length)clippedJoint(p,true,y,x,Math.min(x+width,x1),color);
+    }
+  }
+  const livingFootprint=[[2.81,.59],[4.94,.59],[4.94,0],[8.24,0],[8.24,4.24],[4.80,4.24],[4.80,2.73],[3.70,2.73],[3.70,1.66],[2.81,1.66]];
+  for(const p of [livingFootprint,rooms[0].p,rooms[3].p]){
+    const [x,y,X,Y]=bounds(p),pitch=.60,originX=2.81;
+    for(let k=Math.floor((x-originX)/pitch)+1;originX+k*pitch<X-.001;k++)clippedJoint(p,false,originX+k*pitch,y,Y,'#bbbdb7');
+    for(let k=Math.floor(y/pitch)+1;k*pitch<Y-.001;k++)clippedJoint(p,true,k*pitch,x,X,'#bbbdb7');
+  }
+  tileRoom(rooms[1].p,.30,.30,false,'#a7bab2');
+  tileRoom(rooms[2].p,.197,1.22,true,'#c0b8ab');
+  const svgNS='http://www.w3.org/2000/svg';
+  function el(parent,tag,attrs,txt){const a=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))a.setAttribute(k,v);if(txt!==undefined)a.textContent=txt;parent.append(a);return a}
+  let planScale=1;
+  function drawPlan(){
+    const W=svg.clientWidth||540,H=svg.clientHeight||415;svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.replaceChildren();
+    const s=Math.min((W-24)/8.4,(H-34)/7.19),ox=(W-8.24*s)/2,oy=(H-6.84*s)/2+6;
+    planScale=s;
+    const px=x=>ox+x*s,py=y=>oy+y*s;
+    const pp=p=>p.map(([x,y])=>px(x)+','+py(y)).join(' ');
+    const poly=(p,col,edge='none',width=.7)=>el(svg,'polygon',{points:pp(p),fill:col,stroke:edge,'stroke-width':width});
+    const line=(x,y,X,Y,col,width)=>el(svg,'line',{x1:px(x),y1:py(y),x2:px(X),y2:py(Y),stroke:col,'stroke-width':width,'stroke-linecap':'butt'});
+    poly(outer,tile);for(const r of rooms.filter(r=>r.p))poly(r.p,r.c);
+    for(const j of joints){
+      if(j.horizontal)line(j.lo,j.at,j.hi,j.at,j.color,.65);else line(j.at,j.lo,j.at,j.hi,j.color,.65);
+    }
+    if(furnitureSwitch.checked){
+      const foreground=p=>Number(p.group===pendingTurn?.index);
+      for(const b of [...furniture].sort((a,b)=>foreground(a)-foreground(b)||(a.z+a.h)-(b.z+b.h))){
+        const top=b.group===4&&b.z===deskTop;
+        const shape=poly(placedPolygon(b),highlight(b),top?'none':'#79817b',.52);
+        markItem(shape,b.group);
+      }
+    }
+    for(const a of walls)line(a.x,a.y,a.X,a.Y,ink,a.edge?4.2:3.0);
+    for(const w of windows){
+      const dx=w.Y===w.y?0:.028,dy=w.x===w.X?0:.028;
+      for(const k of [-1,1])line(w.x+dx*k,w.y+dy*k,w.X+dx*k,w.Y+dy*k,'#619195',1.05);
+    }
+    for(const [x,y,r,start,end] of doorArcs){
+      const pt=a=>[px(x+r*Math.cos(a*Math.PI/180)),py(y+r*Math.sin(a*Math.PI/180))];
+      const a=pt(start),b=pt(end);el(svg,'path',{d:'M'+a+' A'+r*s+' '+r*s+' 0 0 '+(end>start?1:0)+' '+b,fill:'none',stroke:'#929c92','stroke-width':1});
+      el(svg,'line',{x1:px(x),y1:py(y),x2:b[0],y2:b[1],stroke:'#7b897b','stroke-width':1.2});
+    }
+    function textAt(x,y,t,size){el(svg,'text',{x:px(x),y:py(y),class:'plan-label','font-size':size},t)}
+    for(const r of rooms){
+      if(r.n==='卫生间'&&W<410){line(1.03,2.64,1.45,2.64,'#84958e',1);textAt(.57,2.64,r.n,12)}
+      else textAt(...r.label,r.n,W<400?12:15);
+    }
+    textAt(5.5,-.28,'入户',W<400?11:13);
+    if(furnitureSwitch.checked&&!hasOffset(positionOf(3))){
+      const dx=fridge.x+.24,wallInside=.0525;
+      line(dx,wallInside,dx,fridge.y,'#657a70',1);for(const y of [wallInside,fridge.y])line(dx-.085,y,dx+.085,y,'#657a70',1);
+      const t=el(svg,'text',{x:px(dx-.10),y:py((wallInside+fridge.y)/2),class:'plan-label','font-size':W<400?10:12},'约 1.15 m');t.style.textAnchor='end';
+    }
+    if(furnitureSwitch.checked)items.map((_,i)=>i).sort((a,b)=>Number(a===pendingTurn?.index)-Number(b===pendingTurn?.index)).forEach(i=>{
+      const it=items[i];
+      const [dx,dy]=positionOf(i),cx=px(it.x+dx),cy=py(it.y+dy),r=W<400?7.5:9.3;
+      const preview=drag||pendingTurn;
+      const marker=el(svg,'circle',{cx,cy,r,fill:preview?.index===i&&preview.problem?'#914826':'var(--primary)',stroke:paper,'stroke-width':1});
+      markItem(marker,i);
+      el(svg,'text',{x:cx,y:cy+.15,class:'index-label','font-size':r*1.45},i+1);
+    });
+  }
+  function markItem(node,index){
+    node.dataset.item=index;
+    if(!fixedItems.has(index))node.dataset.movable='';
+  }
+  const legend=get('room-legend');
+  function highlight(obj){if(obj.group!==selected)return obj.color;const c=shade(obj.color,1),accent=[205,114,55];return '#'+c.map((v,i)=>Math.round(v*.33+accent[i]*.67).toString(16).padStart(2,'0')).join('')}
+  function selectItem(index){
+    if(index!==selected)pendingTurn=null;
+    selected=index;
+  }
+  items.forEach((v,i)=>{const s=document.createElement('button'),b=document.createElement('b');s.type='button';s.setAttribute('aria-pressed','false');b.textContent=i+1;s.append(b,document.createTextNode(v.n));s.onclick=()=>{selectItem(selected===i?null:i);change()};legend.append(s)});
+  // Convex pieces give both renderers the same 3D model in metres.
+  const inside=(x,y,p)=>{let yes=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[c,d]=p[j];if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)yes=!yes}return yes};
+  const coords=[outer,...rooms.filter(r=>r.p).map(r=>r.p)].flat(),xs=[...new Set(coords.map(p=>+p[0].toFixed(2)))].sort((a,b)=>a-b),ys=[...new Set(coords.map(p=>+p[1].toFixed(2)))].sort((a,b)=>a-b);
+  const floors=[];
+  for(let j=1;j<ys.length;j++)for(let i=1;i<xs.length;i++){const x=(xs[i]+xs[i-1])/2,y=(ys[j]+ys[j-1])/2;if(!inside(x,y,outer))continue;const r=rooms.find(v=>v.p&&inside(x,y,v.p));floors.push({p:rect(xs[i-1],ys[j-1],xs[i]-xs[i-1],ys[j]-ys[j-1]),color:r?r.c:tile})}
+  const baseYaw=-.47,baseElevation=.92;let yaw=baseYaw,elev=baseElevation;
+  const maxZoom=4;
+  let zoom=1, panX=0, panY=0;
+  const clamp=(value,low,high)=>Math.min(high,Math.max(low,value));
+  function project(x,y,z){const a=Math.cos(yaw),b=Math.sin(yaw),d=x*b+y*a;return [x*a-y*b,d*Math.sin(elev)-z*Math.cos(elev),d*Math.cos(elev)+z*Math.sin(elev)]}
+  function shade(color,f){const n=parseInt(color.slice(1),16);return [n>>16,(n>>8)&255,n&255].map(v=>Math.min(255,Math.round(v*f)))}
+  let faces;
+  function face(p,c,k=1){faces.push({p,c:shade(c,k)})}
+  function solid(p,z,h,c){
+    const top=p.map(([x,y])=>[x,y,z+h]);face(top,c,1.025);
+    for(let i=0;i<p.length;i++){const [x,y]=p[i],[X,Y]=p[(i+1)%p.length],len=Math.hypot(X-x,Y-y),nx=(Y-y)/len,ny=-(X-x)/len;
+      face([[x,y,z],[X,Y,z],[X,Y,z+h],[x,y,z+h]],c,.80-.065*nx-.07*ny)}
+  }
+  function bar(x,y,X,Y,t,z,h,c){const horizontal=Math.abs(y-Y)<.00001;const p=horizontal?rect(Math.min(x,X),y-t/2,Math.abs(x-X),t):rect(x-t/2,Math.min(y,Y),t,Math.abs(y-Y));solid(p,z,h,c)}
+  function cutHeight(x,y,X,Y,exterior){
+    if(!exterior)return .66;
+    const nx=(Y-y)/Math.hypot(X-x,Y-y),ny=-(X-x)/Math.hypot(X-x,Y-y);
+    return nx*Math.sin(yaw)+ny*Math.cos(yaw)>.12?.25:.99;
+  }
+  function build(){
+    faces=[];
+    for(const f of floors)face(f.p.map(([x,y])=>[x,y,-.004]),f.color);
+    for(const j of joints){
+      const t=.013;
+      const p=j.horizontal?rect(j.lo,j.at-t/2,j.hi-j.lo,t):rect(j.at-t/2,j.lo,t,j.hi-j.lo);
+      face(p.map(([x,y])=>[x,y,-.002]),j.color);
+    }
+    for(let i=0;i<outer.length;i++){const [x,y]=outer[i],[X,Y]=outer[(i+1)%outer.length];face([[x,y,-.10],[X,Y,-.10],[X,Y,-.007],[x,y,-.007]],'#a9a797',.92)}
+    for(const a of walls){const h=cutHeight(a.x,a.y,a.X,a.Y,a.edge);bar(a.x,a.y,a.X,a.Y,a.edge?.105:.085,0,h,wall);bar(a.x,a.y,a.X,a.Y,a.edge?.11:.09,h,.016,'#f1eee3')}
+    for(const w of windows){
+      if(w.kind==='阳台开口'){bar(w.x,w.y,w.X,w.Y,.065,0,.025,'#8e9b95');continue}
+      const sill=.17,isHorizontal=w.y===w.Y;bar(w.x,w.y,w.X,w.Y,.085,0,sill,wall);
+      bar(w.x,w.y,w.X,w.Y,.065,sill,.027,'#8ea7a6');
+      for(const t of [0,.5,1])solid(rect(w.x+(w.X-w.x)*t-.017,w.y+(w.Y-w.y)*t-.017,.034,.034),sill,.26,'#99b1ae');
+      bar(w.x,w.y,w.X,w.Y,isHorizontal?.032:.03,sill+.25,.025,'#9db3b0');
+    }
+    if(furnitureSwitch.checked)for(const b of furniture)solid(placedPolygon(b),b.z,b.h,highlight(b));
+  }
+  // Project one mesh for depth-tested WebGL, with a canvas fallback for offline browsers.
+  const gl=canvas.getContext('webgl',{antialias:true,alpha:true,preserveDrawingBuffer:true});let program,vertexBuffer,pos,col;
+  if(gl){
+    function compile(type,src){const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);return sh}
+    program=gl.createProgram();
+    gl.attachShader(program,compile(gl.VERTEX_SHADER,'attribute vec3 p; attribute vec3 c; varying lowp vec3 color; void main(){gl_Position=vec4(p,1.0); color=c;}'));
+    gl.attachShader(program,compile(gl.FRAGMENT_SHADER,'precision mediump float; varying lowp vec3 color; void main(){gl_FragColor=vec4(color,1.0);}'));
+    gl.linkProgram(program);vertexBuffer=gl.createBuffer();pos=gl.getAttribLocation(program,'p');col=gl.getAttribLocation(program,'c');
+  }
+  const ctx=gl?null:canvas.getContext('2d');let pixels,zBuffer;
+  function softwareRender(polygons,s,mx,my,ratio){
+    const w=canvas.width,h=canvas.height;
+    if(!pixels||pixels.width!==w||pixels.height!==h){pixels=ctx.createImageData(w,h);zBuffer=new Float32Array(w*h)}
+    const dst=pixels.data;dst.fill(0);zBuffer.fill(-Infinity);
+    for(const f of polygons){
+      const q=f.p.map(p=>[(p[0]-mx)*s*ratio+w/2,(p[1]-my)*s*ratio+h/2,p[2]]);
+      for(let j=1;j<q.length-1;j++){
+        const [a,b,c]=[q[0],q[j],q[j+1]],bx=b[0]-a[0],by=b[1]-a[1],cx=c[0]-a[0],cy=c[1]-a[1],det=bx*cy-by*cx;
+        if(Math.abs(det)<.00001)continue;
+        const x0=Math.max(0,Math.floor(Math.min(a[0],b[0],c[0]))),x1=Math.min(w-1,Math.ceil(Math.max(a[0],b[0],c[0])));
+        const y0=Math.max(0,Math.floor(Math.min(a[1],b[1],c[1]))),y1=Math.min(h-1,Math.ceil(Math.max(a[1],b[1],c[1])));
+        for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+          const dx=x+.5-a[0],dy=y+.5-a[1],u=(dx*cy-dy*cx)/det,v=(dy*bx-dx*by)/det;
+          if(u<-.00001||v<-.00001||u+v>1.00001)continue;
+          const depth=a[2]+u*(b[2]-a[2])+v*(c[2]-a[2]),i=y*w+x;
+          if(depth<zBuffer[i]-.000001)continue;zBuffer[i]=depth;
+          const k=i*4;dst[k]=f.c[0];dst[k+1]=f.c[1];dst[k+2]=f.c[2];dst[k+3]=255;
+        }
+      }
+    }
+    ctx.putImageData(pixels,0,0);
+  }
+  function draw3D(){
+    const W=canvas.clientWidth||540,H=canvas.clientHeight||415,ratio=Math.min(Math.max(window.devicePixelRatio||1,gl?1:1.45),2);
+    if(canvas.width!==Math.round(W*ratio)||canvas.height!==Math.round(H*ratio)){canvas.width=Math.round(W*ratio);canvas.height=Math.round(H*ratio)}
+    build();const all=faces.map(f=>({p:f.p.map(p=>project(...p)),c:f.c}));
+    let loX=Infinity,hiX=-Infinity,loY=Infinity,hiY=-Infinity;
+    for(const f of all)for(const [x,y] of f.p){loX=Math.min(x,loX);hiX=Math.max(x,hiX);loY=Math.min(y,loY);hiY=Math.max(y,hiY)}
+    const s=zoom*Math.min((W-18)/(hiX-loX),(H-18)/(hiY-loY));
+    const mx=(loX+hiX)/2-panX*W/s,my=(loY+hiY)/2-panY*H/s;
+    get('room-zoom-level').value=Math.round(zoom*100)+'%';
+    get('room-zoom-out').disabled=zoom<=1;
+    get('room-zoom-in').disabled=zoom>=maxZoom;
+    if(gl){
+      gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.useProgram(program);
+      const data=[];for(const f of all){for(let i=1;i<f.p.length-1;i++)for(const p of [f.p[0],f.p[i],f.p[i+1]])data.push((p[0]-mx)*s*2/W,-(p[1]-my)*s*2/H,-p[2]/24,...f.c.map(k=>k/255))}
+      gl.bindBuffer(gl.ARRAY_BUFFER,vertexBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,24,0);gl.enableVertexAttribArray(col);gl.vertexAttribPointer(col,3,gl.FLOAT,false,24,12);gl.drawArrays(gl.TRIANGLES,0,data.length/6);
+    }else if(ctx){
+      softwareRender(all,s,mx,my,ratio);
+    }
+  }
+  const change=()=>{
+    legend.style.visibility=furnitureSwitch.checked?'visible':'hidden';
+    Array.from(legend.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)));
+    const edited=positions.some(hasOffset);
+    get('room-layout-name').textContent=edited?'试摆布局':'现状布局';
+    get('room-reset-layout').disabled=!edited&&!pendingTurn;
+    updateRotationControls();
+    const detail=get('room-detail'), description=items[selected]?.detail;
+    detail.textContent=description?(edited?'原布局记录：':'')+description:'';
+    detail.hidden=!furnitureSwitch.checked||!detail.textContent;
+    drawPlan();draw3D();
+  };
+  const storageKey='home-layout.positions.v1';
+  function savedPositions(){
+    return Object.fromEntries(items.flatMap((it,i)=>hasOffset(positions[i])?[[it.n,positions[i]]]:[]));
+  }
+  function loadPositions(saved){
+    if(!saved||typeof saved!=='object'||Array.isArray(saved))return;
+    const next=defaultPositions();
+    for(const [name,offset] of Object.entries(saved)){
+      const i=items.findIndex(it=>it.n===name);
+      if(i<0||fixedItems.has(i)||!Array.isArray(offset)||![2,3].includes(offset.length)||!offset.every(Number.isFinite))return;
+      next[i]=[offset[0],offset[1],normalizeAngle(offset[2]??0)];
+    }
+    if(next.every((offset,i)=>!hasOffset(offset)||!placementProblem(i,offset,next)))positions=next;
+  }
+  function remember(){window.openai?.setWidgetState?.({modelContent:{物件:selected===null?null:items[selected].n},privateContent:{yaw,elev,zoom,panX,panY,selected,furnished:furnitureSwitch.checked,positions:savedPositions()}})?.catch(()=>{})}
+  function saveLayout(){
+    if(!window.openai?.setWidgetState){
+      try{localStorage.setItem(storageKey,JSON.stringify(savedPositions()))}catch{placementStatus('当前浏览器无法保存，试摆会保留到关闭页面。')}
+    }
+    remember();
+  }
+  function restore(state){
+    const v=state?.privateContent;if(!v||drag||pendingTurn)return;
+    loadPositions(v.positions);
+    if(Number.isFinite(v.yaw))yaw=v.yaw;
+    if(Number.isFinite(v.elev)&&v.elev>=.5&&v.elev<1.5)elev=v.elev;
+    if(Number.isFinite(v.zoom)){
+      zoom=clamp(v.zoom,1,maxZoom);
+      const limit=(zoom-1)/2;
+      panX=Number.isFinite(v.panX)?clamp(v.panX,-limit,limit):0;
+      panY=Number.isFinite(v.panY)?clamp(v.panY,-limit,limit):0;
+    }
+    if(v.selected===null||(Number.isInteger(v.selected)&&v.selected>=0&&v.selected<items.length))selected=v.selected;
+    if(typeof v.furnished==='boolean')furnitureSwitch.checked=v.furnished;
+    change();
+  }
+  const status=get('room-placement-status');
+  function placementStatus(message){if(status.textContent!==message)status.textContent=message}
+  const rounded=n=>Math.round(n*100)/100;
+  const angleSlider=get('room-angle-slider'), angleInput=get('room-angle');
+  function normalizeAngle(value){return Math.round(((value%360+360)%360)*1e5)/1e5%360}
+  function updateRotationControls(){
+    const enabled=selected!==null&&!fixedItems.has(selected)&&furnitureSwitch.checked;
+    get('room-rotation').hidden=!enabled;
+    if(!enabled)return;
+    const angle=positionOf(selected)[2];
+    get('room-rotation-name').textContent=items[selected].n+'朝向';
+    if(document.activeElement!==angleSlider||normalizeAngle(angleSlider.valueAsNumber)!==angle)angleSlider.value=angle;
+    angleSlider.setAttribute('aria-valuetext',angle+'°');
+    if(document.activeElement!==angleInput)angleInput.value=angle;
+    get('room-cancel-turn').hidden=!pendingTurn?.problem;
+  }
+  function pendingMessage(){
+    return pendingTurn?.problem?pendingTurn.problem+'，请拖到空位放下，或取消旋转。':'';
+  }
+  function setFurnitureAngle(value,commit){
+    if(selected===null||fixedItems.has(selected)||drag||!Number.isFinite(value))return;
+    const [x,y]=positionOf(selected),offset=[x,y,normalizeAngle(value)];
+    const problem=placementProblem(selected,offset);
+    pendingTurn={index:selected,offset,problem};
+    if(commit&&!problem){positions[selected]=offset;pendingTurn=null}
+    placementStatus(pendingMessage());change();
+    if(commit&&!problem)saveLayout();
+  }
+  function cancelTurn(){pendingTurn=null;placementStatus('');change()}
+  get('room-cancel-turn').onclick=cancelTurn;
+  get('room-turn-left').onclick=()=>setFurnitureAngle(positionOf(selected)[2]-90,true);
+  get('room-turn-right').onclick=()=>setFurnitureAngle(positionOf(selected)[2]+90,true);
+  for(const control of [angleSlider,angleInput]){
+    control.addEventListener('input',()=>setFurnitureAngle(control.valueAsNumber,false));
+    control.addEventListener('change',()=>setFurnitureAngle(control.valueAsNumber,true));
+  }
+  angleInput.addEventListener('blur',()=>{
+    if(selected!==null){
+      if(!Number.isFinite(angleInput.valueAsNumber)&&pendingTurn&&!pendingTurn.problem)cancelTurn();
+      angleInput.value=positionOf(selected)[2];
+    }
+  });
+  function planPoint(event){
+    const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    return [point.x,point.y];
+  }
+  let layoutFrame=0;
+  function previewDrag(event){
+    const point=planPoint(event);
+    const dx=point[0]-drag.start[0],dy=point[1]-drag.start[1];
+    if(!drag.moved&&Math.hypot(dx,dy)<3)return;
+    drag.moved=true;
+    const [x,y,angle]=drag.origin;
+    drag.offset=[rounded(x+dx/planScale),rounded(y+dy/planScale),angle];
+    drag.problem=placementProblem(drag.index,drag.offset);
+    placementStatus(drag.problem?drag.problem+'，请换个位置。':'');
+    if(!layoutFrame)layoutFrame=requestAnimationFrame(()=>{layoutFrame=0;drawPlan();draw3D()});
+  }
+  svg.addEventListener('pointerdown',event=>{
+    if(event.button!==0||!event.isPrimary||drag||!furnitureSwitch.checked)return;
+    const target=event.target.closest('[data-item]');
+    if(!target)return;
+    const index=Number(target.dataset.item);
+    selectItem(index);
+    if(fixedItems.has(index)){
+      placementStatus(items[index].n+'为固定设施。');change();remember();return;
+    }
+    svg.setPointerCapture(event.pointerId);
+    const origin=positionOf(index);
+    drag={index,pointerId:event.pointerId,start:planPoint(event),origin,offset:origin,moved:false,problem:pendingTurn?.problem||''};
+    svg.classList.add('is-dragging');placementStatus(pendingMessage());
+    layoutFrame=requestAnimationFrame(()=>{layoutFrame=0;change()});
+  });
+  // Claim touches on draggable marks only; the rest of the plan can scroll the page.
+  svg.addEventListener('touchstart',event=>{
+    if(drag&&event.cancelable)event.preventDefault();
+  },{passive:false});
+  svg.addEventListener('pointermove',event=>{if(drag?.pointerId===event.pointerId)previewDrag(event)});
+  function finishDrag(commit){
+    if(!drag)return;
+    const {index,pointerId,offset,moved,problem}=drag;
+    drag=null;
+    cancelAnimationFrame(layoutFrame);layoutFrame=0;
+    if(svg.hasPointerCapture(pointerId))svg.releasePointerCapture(pointerId);
+    svg.classList.remove('is-dragging');
+    if(commit&&moved&&!problem){positions[index]=offset;pendingTurn=null}
+    placementStatus(pendingMessage()||(commit&&moved&&problem?problem+'，已放回拖动前的位置。':''));
+    change();
+    if(commit&&moved&&!problem)saveLayout();else remember();
+  }
+  svg.addEventListener('pointerup',event=>{
+    if(drag?.pointerId===event.pointerId){previewDrag(event);finishDrag(true)}
+  });
+  for(const type of ['pointercancel','lostpointercapture']){
+    svg.addEventListener(type,event=>{if(drag?.pointerId===event.pointerId)finishDrag(false)});
+  }
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'){if(drag)finishDrag(false);else if(pendingTurn)cancelTurn()}});
+  const arrows={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+  legend.addEventListener('keydown',event=>{
+    const direction=arrows[event.key],i=Array.from(legend.children).indexOf(event.target);
+    if(!direction||i<0||fixedItems.has(i)||!furnitureSwitch.checked||drag)return;
+    event.preventDefault();selectItem(i);
+    const [x,y,angle]=positionOf(i);
+    const offset=[rounded(x+.05*direction[0]),rounded(y+.05*direction[1]),angle];
+    const problem=placementProblem(i,offset);
+    if(!problem){positions[i]=offset;pendingTurn=null}
+    else if(pendingTurn)pendingTurn={index:i,offset,problem};
+    placementStatus(pendingMessage()||(problem?problem+'，请换个位置。':''));change();
+    if(!problem)saveLayout();
+  });
+  get('room-reset-layout').onclick=()=>{
+    finishDrag(false);pendingTurn=null;positions=defaultPositions();placementStatus('');change();saveLayout();
+  };
+  furnitureSwitch.addEventListener('change',()=>{finishDrag(false);pendingTurn=null;placementStatus('');change();remember()});
+  legend.addEventListener('click',()=>{placementStatus('');remember()});
+  get('room-left').onclick=()=>{yaw-=Math.PI/6;draw3D();remember()};get('room-right').onclick=()=>{yaw+=Math.PI/6;draw3D();remember()};
+  function setView(angle,elevation){
+    yaw=angle;elev=elevation;zoom=1;panX=0;panY=0;draw3D();remember();
+  }
+  get('room-bath-view').onclick=()=>setView(-2.55,1.20);
+  get('room-reset').onclick=()=>setView(baseYaw,baseElevation);
+  const center={x:0,y:0};
+  // Anchors and pan are fractions of the viewport, measured from its centre.
+  function transformView(targetZoom,from=center,to=from){
+    const next=clamp(targetZoom,1,maxZoom),scale=next/zoom,limit=(next-1)/2;
+    panX=clamp(to.x-(from.x-panX)*scale,-limit,limit);
+    panY=clamp(to.y-(from.y-panY)*scale,-limit,limit);
+    zoom=next;
+  }
+  function stepZoom(factor){transformView(zoom*factor);draw3D();remember()}
+  get('room-zoom-in').onclick=()=>stepZoom(1.25);
+  get('room-zoom-out').onclick=()=>stepZoom(1/1.25);
+  function anchor(x,y){
+    const r=canvas.getBoundingClientRect();
+    return {x:(x-r.left)/r.width-.5,y:(y-r.top)/r.height-.5};
+  }
+  let frame=0,wheelSave;
+  function queueDraw(){
+    if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw3D()});
+  }
+  canvas.addEventListener('wheel',event=>{
+    event.preventDefault();
+    const unit=event.deltaMode===1?16:event.deltaMode===2?canvas.clientHeight:1;
+    const delta=clamp(event.deltaY*unit,-500,500);
+    transformView(zoom*Math.exp(-delta*.0025),anchor(event.clientX,event.clientY));
+    queueDraw();clearTimeout(wheelSave);wheelSave=setTimeout(remember,180);
+  },{passive:false});
+  const pointers=new Map();
+  canvas.onpointerdown=event=>{
+    if(event.button!==0||pointers.size>=2)return;
+    pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    canvas.setPointerCapture(event.pointerId);
+  };
+  canvas.onpointermove=event=>{
+    const previous=pointers.get(event.pointerId);
+    if(!previous)return;
+    const current={x:event.clientX,y:event.clientY};
+    pointers.set(event.pointerId,current);
+    if(pointers.size===2){
+      const other=Array.from(pointers.values()).find(point=>point!==current);
+      const oldDistance=Math.hypot(other.x-previous.x,other.y-previous.y);
+      const newDistance=Math.hypot(other.x-current.x,other.y-current.y);
+      if(oldDistance<1||newDistance<1)return;
+      const from=anchor((previous.x+other.x)/2,(previous.y+other.y)/2);
+      const to=anchor((current.x+other.x)/2,(current.y+other.y)/2);
+      transformView(zoom*newDistance/oldDistance,from,to);
+    }else if(event.shiftKey){
+      transformView(zoom,anchor(previous.x,previous.y),anchor(current.x,current.y));
+    }else{
+      yaw+=(current.x-previous.x)*.012;
+    }
+    queueDraw();
+  };
+  const finishPointer=event=>{if(pointers.delete(event.pointerId)&&!pointers.size)remember()};
+  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=finishPointer;
+  const fullButton=get('room-fullscreen'),panel=canvas.closest('figure');
+  if(document.fullscreenEnabled&&panel.requestFullscreen){
+    fullButton.hidden=false;
+    fullButton.onclick=async()=>{
+      try{
+        if(document.fullscreenElement===panel)await document.exitFullscreen();
+        else await panel.requestFullscreen();
+      }catch{fullButton.hidden=true}
+    };
+    document.addEventListener('fullscreenchange',()=>{fullButton.textContent=document.fullscreenElement===panel?'退出全屏':'全屏'});
+  }
+  window.addEventListener('openai:set_globals',e=>restore(e.detail?.globals?.widgetState));
+  if(!window.openai?.setWidgetState){try{loadPositions(JSON.parse(localStorage.getItem(storageKey)))}catch{}}
+  new ResizeObserver(change).observe(get('room-planbox'));new ResizeObserver(draw3D).observe(canvas);change();restore(window.openai?.widgetState);
+})();
+</script>
+</main></body></html>
